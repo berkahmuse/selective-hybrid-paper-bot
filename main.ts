@@ -18,9 +18,9 @@ import { runBot, type Batch, type BotState, type OrderInput, type Pubkey } from 
 const SOL = 1_000_000_000;
 const PROBE_LAMPORTS = 12_000_000n; // 0.012 SOL, safely over the 0.01 round-trip bar
 const PROBE_TARGET = 24;
-const MAX_MAIN_OPEN = 3;
-const MAX_EXPOSURE = 0.85 * SOL;
-const LOSS_GUARD = -0.35 * SOL;
+const MAX_MAIN_OPEN = 2;
+const MAX_EXPOSURE = 0.38 * SOL;
+const LOSS_GUARD = -0.22 * SOL;
 
 interface Tick {
   slot: number;
@@ -131,7 +131,7 @@ function mainSignal(state: BotState, mint: Pubkey, slot: number): { score: numbe
   const curve = state.curves.get(mint);
   if (!b || !curve || curve.complete || b.creatorSold) return { score: 0, target: 0 };
   const real = Number(curve.real_quote_reserves);
-  if (real < 14 * SOL || real > 72 * SOL) return { score: 0, target: 0 };
+  if (real < 18 * SOL || real > 68 * SOL) return { score: 0, target: 0 };
   if (slot - b.firstSlot < 25) return { score: 0, target: 0 };
   const p = priceNow(b);
   if (!(p > 0)) return { score: 0, target: 0 };
@@ -139,20 +139,20 @@ function mainSignal(state: BotState, mint: Pubkey, slot: number): { score: numbe
   // A) Momentum continuation over ~120 slots.
   const a = flow(b, slot - 120);
   if (
-    a.net >= 2.6 * SOL && a.buys >= 8 && a.buyers.size >= 6 &&
-    a.buySol > 0 && a.sellSol <= 0.38 * a.buySol &&
-    a.maxBuyer <= 0.36 * a.buySol && a.maxSell < 1.6 * SOL &&
-    a.firstPrice > 0 && p >= a.firstPrice * 1.04 && p <= a.firstPrice * 1.38 &&
+    a.net >= 4.2 * SOL && a.buys >= 10 && a.buyers.size >= 8 &&
+    a.buySol > 0 && a.sellSol <= 0.25 * a.buySol &&
+    a.maxBuyer <= 0.30 * a.buySol && a.maxSell < 1.2 * SOL &&
+    a.firstPrice > 0 && p >= a.firstPrice * 1.06 && p <= a.firstPrice * 1.26 &&
     a.high > 0 && p >= a.high * 0.965
   ) {
     const recent = flow(b, slot - 35);
-    if (recent.net >= 0.7 * SOL && recent.lastBuy) {
-      return { score: 100 + a.net / SOL + a.buyers.size, target: 0.30 * SOL };
+    if (recent.net >= 1.1 * SOL && recent.lastBuy) {
+      return { score: 100 + a.net / SOL + a.buyers.size, target: 0.18 * SOL };
     }
   }
 
   // B) Dip reversion: strong curve, deep pullback, flow already turned.
-  if (real >= 20 * SOL) {
+  if (real >= 26 * SOL) {
     const wide = flow(b, slot - 1500);
     if (wide.high > 0) {
       const dd = 1 - p / wide.high;
@@ -160,12 +160,12 @@ function mainSignal(state: BotState, mint: Pubkey, slot: number): { score: numbe
       const last8 = b.ticks.slice(-8);
       const lastBuys = last8.filter((t) => t.buy).length;
       if (
-        dd >= 0.20 && dd <= 0.42 &&
-        recent.net >= 0.35 * SOL && recent.buys >= 4 && recent.lastBuy &&
-        lastBuys >= 5 && recent.maxSell < 1.2 * SOL &&
+        dd >= 0.25 && dd <= 0.38 &&
+        recent.net >= 0.6 * SOL && recent.buys >= 5 && recent.lastBuy &&
+        lastBuys >= 6 && recent.maxSell < 0.9 * SOL &&
         wide.low > 0 && wide.low < Infinity && p >= wide.low * 1.015
       ) {
-        return { score: 80 + dd * 40 + recent.net / SOL, target: 0.24 * SOL };
+        return { score: 80 + dd * 40 + recent.net / SOL, target: 0.16 * SOL };
       }
     }
   }
@@ -259,13 +259,13 @@ await runBot({
       const heldSlots = slot - pos.entrySlot;
       const recent = b ? flow(b, slot - 60) : null;
       const exit =
-        (cost > 0 && value >= cost * 1.18) || // take profit
-        (cost > 0 && value <= cost * 0.91) || // hard stop
-        (cost > 0 && pos.peakValue >= cost * 1.10 && value <= pos.peakValue * 0.93) || // trail
+        (cost > 0 && value >= cost * 1.14) || // take profit
+        (cost > 0 && value <= cost * 0.93) || // hard stop
+        (cost > 0 && pos.peakValue >= cost * 1.08 && value <= pos.peakValue * 0.945) || // trail
         (recent !== null && recent.net <= -2.2 * SOL) || // flow reversal
         (recent !== null && recent.maxSell >= 2.4 * SOL) || // whale sell
         (b !== undefined && b.creatorSold) ||
-        heldSlots >= 1000; // time limit
+        heldSlots >= 650; // time limit
       if (exit) {
         orders.push({ side: 'sell', mint, token_amount: held.token_amount, max_slippage_bps: 10000 });
         free -= tx;
@@ -314,7 +314,7 @@ await runBot({
         const held = state.positions.get(mint);
         if (!held) continue;
         const cost = Number(held.cost_lamports);
-        if (pos.committed >= pos.target || liquidation(state, mint) < cost * 1.02) continue;
+        if (pos.committed >= pos.target || liquidation(state, mint) < cost * 1.04) continue;
         if (mainSignal(state, mint, slot).score === 0) continue;
         const cap = Number(state.maxBuyLamports(mint));
         const amount = Math.min(pos.target - pos.committed, cap, MAX_EXPOSURE - exposure);
