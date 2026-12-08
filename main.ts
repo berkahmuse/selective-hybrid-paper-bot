@@ -259,13 +259,13 @@ await runBot({
       const heldSlots = slot - pos.entrySlot;
       const recent = b ? flow(b, slot - 60) : null;
       const exit =
-        (cost > 0 && value >= cost * 1.14) || // take profit
-        (cost > 0 && value <= cost * 0.93) || // hard stop
-        (cost > 0 && pos.peakValue >= cost * 1.08 && value <= pos.peakValue * 0.945) || // trail
+        (cost > 0 && value >= cost * 1.10) || // take profit
+        (cost > 0 && value <= cost * 0.94) || // hard stop
+        (cost > 0 && pos.peakValue >= cost * 1.06 && value <= pos.peakValue * 0.96) || // trail
         (recent !== null && recent.net <= -2.2 * SOL) || // flow reversal
         (recent !== null && recent.maxSell >= 2.4 * SOL) || // whale sell
         (b !== undefined && b.creatorSold) ||
-        heldSlots >= 650; // time limit
+        heldSlots >= 450; // time limit
       if (exit) {
         orders.push({ side: 'sell', mint, token_amount: held.token_amount, max_slippage_bps: 10000 });
         free -= tx;
